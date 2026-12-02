@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스노우 대시 카트 — 학급 온라인 3D 레이싱 그랑프리</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0b101b; color: #f8fafc; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif; }
+    #viewport { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .hidden { display: none !important; }
+
+    .panel {
+      background: rgba(11, 16, 27, 0.88); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 14px;
+      padding: 12px 14px; pointer-events: auto;
+    }
+    button {
+      background: rgba(30, 41, 59, 0.92); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 9px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    button:hover:not(:disabled) { background: rgba(51, 65, 85, 0.96); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.active { background: #0d9488; border-color: #2dd4bf; color: #ffffff; }
+
+    /* === 1. 3D 개러지 화면 === */
+    #garageScreen {
+      position: fixed; inset: 0; z-index: 30; pointer-events: none;
+      display: flex; justify-content: flex-end; align-items: stretch; padding: 14px;
+    }
+    .garage-sidebar {
+      width: min(410px, 100%); max-height: 100%; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 8px; padding: 13px 15px;
+    }
+    .garage-title { font-size: 19px; font-weight: 800; color: #5eead4; }
+    .garage-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .sec-label { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; display: block; }
+    input[type="text"], input[type="password"] {
+      width: 100%; background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 9px;
+      padding: 8px 11px; font-size: 13.5px; font-weight: 600; outline: none;
+    }
+    input:focus { border-color: #2dd4bf; }
+
+    .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .choice-btn { text-align: left; padding: 6px 9px; display: flex; flex-direction: column; gap: 1px; }
+    .choice-btn strong { font-size: 13px; }
+    .choice-btn span { font-size: 11px; color: #94a3b8; font-weight: 400; }
+    .choice-btn.active span { color: #ccfbf1; }
+
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; margin-top: 4px; }
+    .stat-row { font-size: 11.5px; color: #cbd5e1; }
+    .bar-bg { height: 6px; background: rgba(51, 65, 85, 0.8); border-radius: 999px; margin-top: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #2dd4bf, #38bdf8); border-radius: 999px; transition: width 0.2s; }
+
+    .paint-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .swatch { width: 25px; height: 25px; border-radius: 999px; padding: 0; border: 2px solid rgba(255,255,255,0.25); }
+    .swatch.active { border-color: #ffffff; transform: scale(1.15); box-shadow: 0 0 0 2px #2dd4bf; }
+    #paintPicker { width: 32px; height: 26px; border: none; background: transparent; cursor: pointer; padding: 0; }
+
+    .start-cta {
+      width: 100%; padding: 11px; font-size: 15px; font-weight: 800;
+      background: linear-gradient(135deg, #0d9488, #0284c7); border-color: #5eead4; color: #ffffff;
+    }
+
+    /* === 2. 최대 30명 학급 대기실 === */
+    #lobbyScreen {
+      position: fixed; inset: 0; z-index: 32;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(11, 16, 27, 0.72); backdrop-filter: blur(8px);
+    }
+    .lobby-shell {
+      width: min(960px, 100%); max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 14px; padding: 20px;
+    }
+    .lobby-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22); padding-bottom: 12px;
+    }
+    .lobby-head h2 { font-size: 21px; color: #5eead4; }
+    .lobby-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: rgba(30, 41, 59, 0.92); border: 1px solid rgba(148, 163, 184, 0.3); color: #e2e8f0;
+    }
+    .pill.mint { border-color: #2dd4bf; color: #5eead4; }
+
+    .admin-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(45, 212, 191, 0.35);
+      border-radius: 12px; padding: 12px 14px;
+    }
+    .admin-hint { font-size: 12.5px; color: #cbd5e1; }
+    .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .student-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px;
+    }
+    .student-card {
+      background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .student-card.me { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.22); }
+    .sc-top { display: flex; align-items: center; gap: 6px; }
+    .sc-name { font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-bot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; }
+    .kick-btn { padding: 1px 6px; font-size: 12px; background: rgba(190, 18, 60, 0.75); border: none; color: #fff; }
+    .ready-pill { color: #5eead4; font-weight: 700; }
+    .rank-pill {
+      display: inline-block; padding: 1px 6px; border-radius: 6px; font-weight: 800; font-size: 11px; margin-left: 3px;
+      background: rgba(51, 65, 85, 0.9); color: #f8fafc;
+    }
+    .rank-pill.r1 { background: #eab308; color: #0f172a; }
+    .rank-pill.r2 { background: #94a3b8; color: #0f172a; }
+    .rank-pill.r3 { background: #d97706; color: #ffffff; }
+    .rank-pill.final { background: #0284c7; color: #ffffff; }
+
+    /* === 3. 레이스 HUD === */
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px;
+      pointer-events: none;
+    }
+    .title-box h1 { font-size: 15px; font-weight: 700; color: #f8fafc; }
+    .title-box p { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .live-board { position: fixed; top: 82px; left: 12px; z-index: 20; width: 170px; padding: 8px 10px; }
+    .lb-row { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 4px; border-radius: 6px; color: #cbd5e1; }
+    .lb-row.me { background: rgba(45, 212, 191, 0.22); color: #ffffff; font-weight: 700; }
+    .lb-row i { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .lb-row b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lb-row em { font-style: normal; font-size: 11px; color: #94a3b8; }
+
+    #itemSlotBtn {
+      position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 22;
+      display: flex; align-items: center; gap: 14px; padding: 11px 22px; border-radius: 18px;
+      background: rgba(11, 16, 27, 0.9); border: 3px solid rgba(148, 163, 184, 0.35);
+      pointer-events: auto; min-width: 220px; text-align: left;
+    }
+    #itemSlotBtn.has-item { box-shadow: 0 0 28px rgba(45, 212, 191, 0.65); background: rgba(15, 23, 42, 0.95); }
+    #itemIcon { font-size: 38px; line-height: 1; }
+    .item-meta { display: flex; flex-direction: column; gap: 2px; }
+    #itemName { font-size: 17px; font-weight: 800; color: #ffffff; }
+    #itemSub { font-size: 12px; font-weight: 600; color: #5eead4; }
+
+    #itemPickupBanner {
+      position: fixed; top: 28%; left: 50%; transform: translate(-50%, -50%); z-index: 32;
+      display: flex; align-items: center; gap: 16px; padding: 16px 28px; border-radius: 20px;
+      background: rgba(11, 16, 27, 0.92); border: 3px solid #2dd4bf;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65); pointer-events: none;
+    }
+    #pickupIcon { font-size: 48px; line-height: 1; }
+    #pickupName { font-size: 24px; font-weight: 900; color: #fef08a; }
+    #pickupDesc { font-size: 13.5px; color: #e2e8f0; margin-top: 3px; }
+
+    #toastBox {
+      position: fixed; top: 156px; left: 50%; transform: translateX(-50%); z-index: 45;
+      background: rgba(15, 23, 42, 0.94); border: 1px solid #2dd4bf; color: #5eead4;
+      padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    #countdownOverlay {
+      position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); z-index: 35;
+      font-size: clamp(72px, 14vw, 136px); font-weight: 900; color: #fef08a;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.75); pointer-events: none;
+    }
+    #blizzardOverlay {
+      position: fixed; inset: 0; z-index: 18; pointer-events: none;
+      box-shadow: inset 0 0 110px 42px rgba(224, 242, 254, 0.88);
+      background: radial-gradient(circle, rgba(224,242,254,0.08) 38%, rgba(186,230,253,0.72) 100%);
+    }
+    #lightningOverlay {
+      position: fixed; inset: 0; z-index: 36; pointer-events: none;
+      background: rgba(254, 249, 195, 0.78);
+    }
+
+    .hud-bottom-left { position: fixed; bottom: 14px; left: 14px; z-index: 20; }
+    #minimap { display: block; width: 145px; height: 145px; }
+    .hud-bottom-right {
+      position: fixed; bottom: 14px; right: 14px; z-index: 20;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+    }
+    .stats { display: flex; gap: 14px; align-items: baseline; }
+    .stat-label { font-size: 11px; color: #94a3b8; display: block; }
+    .stat-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: #5eead4; }
+    .stat-unit { font-size: 11.5px; color: #cbd5e1; margin-left: 2px; }
+    #hudStatus {
+      font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
+    }
+    #hudStatus[data-state="boost"] { background: #0d9488; color: #ffffff; }
+    #hudStatus[data-state="warn"]  { background: #b45309; color: #ffffff; }
+    #hudStatus[data-state="danger"]{ background: #be123c; color: #ffffff; }
+    #hudStatus[data-state="ice"]   { background: #0284c7; color: #ffffff; }
+    .controls-hint { font-size: 11.5px; color: #cbd5e1; }
+    #overviewHint {
+      position: fixed; top: 156px; left: 50%; transform: translateX(-50%); z-index: 20;
+      font-size: 12px; color: #5eead4;
+    }
+
+    /* === 4. 결과 순위표 === */
+    #resultsScreen {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(11, 16, 27, 0.68); backdrop-filter: blur(6px);
+    }
+    .results-card { width: min(520px, 100%); padding: 24px; }
+    .results-card h2 { font-size: 22px; color: #5eead4; margin-bottom: 6px; }
+    #resultsSub { font-size: 13px; color: #cbd5e1; margin-bottom: 14px; }
+    .results-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 14px; }
+    .results-table th { text-align: left; font-size: 12px; color: #94a3b8; padding: 8px 6px; border-bottom: 1px solid rgba(148,163,184,0.25); }
+    .results-table td { padding: 9px 6px; border-bottom: 1px solid rgba(148,163,184,0.14); }
+    .results-table tr.me-row { background: rgba(45, 212, 191, 0.16); color: #ffffff; font-weight: 700; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 6px; }
+    .results-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    /* === 5. 팀별 우승자 트로피 시상식 화면 === */
+    #ceremonyScreen {
+      position: fixed; inset: 0; z-index: 44;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: radial-gradient(circle at top, rgba(30, 58, 138, 0.88), rgba(11, 16, 27, 0.94));
+      backdrop-filter: blur(8px);
+    }
+    .ceremony-card {
+      width: min(760px, 100%); max-height: 92vh; overflow-y: auto;
+      padding: 26px; text-align: center; border: 2px solid #facc15;
+      box-shadow: 0 0 42px rgba(250, 204, 21, 0.25);
+    }
+    .ceremony-card h2 { font-size: 26px; color: #fef08a; margin-bottom: 6px; }
+    .ceremony-sub { font-size: 13.5px; color: #cbd5e1; margin-bottom: 18px; }
+    .grand-box {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), rgba(245, 158, 11, 0.12));
+      border: 2px solid #facc15; border-radius: 16px; padding: 18px; margin-bottom: 16px;
+    }
+    .grand-crown { font-size: 38px; line-height: 1.1; margin-bottom: 6px; }
+    .grand-badge {
+      display: inline-block; font-size: 12px; font-weight: 800; color: #0f172a;
+      background: #facc15; padding: 3px 12px; border-radius: 999px; margin-bottom: 8px;
+    }
+    .grand-name { font-size: 26px; font-weight: 900; color: #ffffff; }
+    .grand-meta { font-size: 13.5px; color: #fde68a; margin-top: 4px; }
+    .trophy-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px;
+      margin-bottom: 20px;
+    }
+    .trophy-card {
+      background: rgba(30, 41, 59, 0.82); border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 12px; padding: 14px 10px;
+    }
+    .trophy-card.me { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.24); }
+    .tc-icon { font-size: 28px; margin-bottom: 4px; }
+    .tc-league { font-size: 11.5px; font-weight: 700; color: #5eead4; margin-bottom: 4px; }
+    .tc-name { font-size: 16px; font-weight: 800; color: #ffffff; }
+    .tc-meta { font-size: 12px; color: #94a3b8; margin-top: 3px; }
+    .danger-btn { background: rgba(190, 18, 60, 0.9); border-color: #fb7185; color: #ffffff; }
+    .danger-btn:hover:not(:disabled) { background: rgba(225, 29, 72, 0.95); }
+    .gold-btn { background: linear-gradient(135deg, #eab308, #d97706); border-color: #fef08a; color: #0f172a; font-weight: 800; }
+
+    .touch-controls {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 22;
+      display: none; gap: 8px; pointer-events: auto;
+    }
+    .touch-controls button { width: 48px; height: 46px; font-size: 15px; padding: 0; }
+    @media (pointer: coarse), (max-width: 760px) {
+      .touch-controls { display: flex; }
+      .hud-bottom-left, .hud-bottom-right { bottom: 72px; }
+      #minimap { width: 105px; height: 105px; }
+      .live-board { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="blizzardOverlay" class="hidden"></div>
+  <div id="lightningOverlay" class="hidden"></div>
+  <div id="countdownOverlay" class="hidden">3</div>
+  <div id="toastBox" class="hidden"></div>
+
+  <!-- 1. 첫 화면 3D 개러지 커스터마이징 -->
+  <div id="garageScreen">
+    <div class="panel garage-sidebar">
+      <div>
+        <div class="garage-title">🏎️ 스노우 대시 카트 개러지</div>
+        <div class="garage-sub">닉네임·카트 7종·타이어 4종·도색을 고르고 학급 대기실에 입장하세요</div>
+      </div>
+
+      <div>
+        <label class="sec-label" for="nickInput">닉네임 (카트 머리 위 3D 표시)</label>
+        <input id="nickInput" type="text" maxlength="10" value="스피드왕" placeholder="닉네임 입력" />
+      </div>
+
+      <div>
+        <span class="sec-label">카트 몸체 선택 (7종 · 능력치 합계 14점 균형)</span>
+        <div id="bodyList" class="choice-grid"></div>
+        <div class="stat-grid">
+          <div class="stat-row">최고속도<div class="bar-bg"><div id="statSpeed" class="bar-fill"></div></div></div>
+          <div class="stat-row">가속력<div class="bar-bg"><div id="statAccel" class="bar-fill"></div></div></div>
+          <div class="stat-row">코너링<div class="bar-bg"><div id="statHandle" class="bar-fill"></div></div></div>
+          <div class="stat-row">험지·빙판 안정성<div class="bar-bg"><div id="statStab" class="bar-fill"></div></div></div>
+        </div>
+      </div>
+
+      <div>
+        <span class="sec-label">타이어 선택 (4종)</span>
+        <div id="tireList" class="choice-grid"></div>
+      </div>
+
+      <div>
+        <span class="sec-label">몸체 도색 (팔레트 또는 자유 색상)</span>
+        <div class="paint-wrap">
+          <div id="swatchRow" class="paint-wrap"></div>
+          <input id="paintPicker" type="color" value="#ef4444" title="자유 색상 선택" />
+        </div>
+      </div>
+
+      <button id="btnEnterLobby" class="start-cta">🏟️ 학급 대기실 입장하기 (최대 30명)</button>
+    </div>
+  </div>
+
+  <!-- 2. 최대 30명 학급 대기실 & 관리자 제어 -->
+  <div id="lobbyScreen" class="hidden">
+    <div class="panel lobby-shell">
+      <div class="lobby-head">
+        <div>
+          <h2>🏟️ 학급 레이싱 대기실</h2>
+          <div id="roomSplitInfo" style="font-size:12.5px; color:#94a3b8; margin-top:3px;">자동 조 편성 계산 중...</div>
+        </div>
+        <div class="lobby-badges">
+          <span id="netModeBadge" class="pill mint">연결 확인 중...</span>
+          <span id="lobbyCount" class="pill">0 / 30명 입장</span>
+          <button id="btnBackToGarage">카트 변경</button>
+        </div>
+      </div>
+
+      <div class="admin-bar">
+        <div id="lobbyPhaseHint" class="admin-hint">교사(관리자)가 경기 시작 버튼을 누르면 랜덤 조 편성으로 1라운드가 시작됩니다.</div>
+        <div id="adminLoginRow" class="admin-actions">
+          <input id="adminPinInput" type="password" placeholder="관리자 PIN (기본 1234)" style="width:165px;" />
+          <button id="btnAdminAuth">관리자 로그인</button>
+        </div>
+        <div id="adminControls" class="admin-actions hidden">
+          <button id="btnAdminRound1" class="active">🎲 1라운드 시작 (랜덤 조 · 초원 성채)</button>
+          <button id="btnAdminRound2" disabled>🏆 2라운드 결승 (등수별 · 북극 오로라)</button>
+          <button id="btnAdminForceLobby" class="danger-btn hidden">⏹️ 진행 경기 강제 종료</button>
+          <button id="btnLobbyCeremony" class="gold-btn hidden">🏆 우승자 시상식 보기</button>
+          <button id="btnAdminReset">초기화</button>
+        </div>
+      </div>
+
+      <div id="lobbyGrid" class="student-grid"></div>
+    </div>
+  </div>
+
+  <!-- 3. 레이스 HUD -->
+  <div id="raceHUD" class="hidden">
+    <div class="top-bar">
+      <div class="panel title-box">
+        <h1 id="trackTitle">1라운드 · 초원 성채 서킷</h1>
+        <p id="trackSub">참가자 5명 · 3바퀴 완주</p>
+      </div>
+      <div class="panel btn-row">
+        <button id="btnHudForceFinish" class="danger-btn hidden" title="미완주 학생을 현재 시점 기록으로 확정하고 경기를 종료합니다">⏹️ 관리자 강제 종료</button>
+        <button id="btnHudLobby">대기실로</button>
+        <button id="btnCam">시점: 주행 (C)</button>
+        <button id="btnReset">복귀 (R)</button>
+        <button id="btnQuality" title="저사양 크롬북에서 프레임 최적화">화질: 일반</button>
+        <button id="btnBgm">BGM: 켜짐</button>
+        <button id="btnMute">소리: 켜짐</button>
+      </div>
+    </div>
+
+    <div id="liveBoard" class="panel live-board"></div>
+
+    <button id="itemSlotBtn" title="Space 키로 아이템 사용">
+      <span id="itemIcon">?</span>
+      <div class="item-meta">
+        <span id="itemName">아이템 없음</span>
+        <span id="itemSub">물음표 상자를 통과하세요</span>
+      </div>
+    </button>
+
+    <div id="itemPickupBanner" class="hidden">
+      <span id="pickupIcon">🎁</span>
+      <div>
+        <div id="pickupName">아이템 획득!</div>
+        <div id="pickupDesc">[Space] 키로 사용</div>
+      </div>
+    </div>
+
+    <div id="overviewHint" class="panel hidden">마우스 드래그로 회전 · 휠로 확대/축소</div>
+
+    <div class="hud-bottom-left">
+      <div class="panel" style="padding: 8px;">
+        <canvas id="minimap" width="160" height="160"></canvas>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div id="hudStatus" data-state="normal">정상 주행</div>
+      <div class="panel">
+        <div class="stats">
+          <div><span class="stat-label">순위</span><span id="hudRank" class="stat-val">1 / 5</span></div>
+          <div><span class="stat-label">속도</span><span id="hudSpeed" class="stat-val">0</span><span class="stat-unit">km/h</span></div>
+          <div><span class="stat-label">바퀴</span><span id="hudLap" class="stat-val">1 / 3</span></div>
+          <div><span class="stat-label">기록</span><span id="hudTime" class="stat-val">0.0s</span></div>
+        </div>
+        <div class="controls-hint" style="margin-top:5px;">WASD/방향키 주행 · Shift 드리프트 · Space 아이템 · C 시점</div>
+      </div>
+    </div>
+
+    <div class="touch-controls">
+      <button id="tcLeft">◀</button>
+      <button id="tcRight">▶</button>
+      <button id="tcUp">▲</button>
+      <button id="tcDown">▼</button>
+      <button id="tcDrift">드리프트</button>
+      <button id="tcItem">🎁</button>
+    </div>
+  </div>
+
+  <!-- 4. 경기 결과 순위표 -> 전원 대기실 복귀 -->
+  <div id="resultsScreen" class="hidden">
+    <div class="panel results-card">
+      <h2 id="resultsTitle">🏁 1라운드 경기 결과</h2>
+      <p id="resultsSub">전원 대기실로 돌아가면 등수별 2라운드 결승을 시작합니다.</p>
+      <table class="results-table">
+        <thead>
+          <tr><th>순위</th><th>닉네임</th><th>카트</th><th>완주 기록</th></tr>
+        </thead>
+        <tbody id="resultsBody"></tbody>
+      </table>
+      <div class="results-actions">
+        <button id="btnReturnLobby">🏟️ 대기실로 돌아가기</button>
+        <button id="btnOpenCeremony" class="gold-btn hidden">🏆 팀별 우승자 시상식 보기 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 2라운드 팀별 우승자 트로피 시상식 화면 -->
+  <div id="ceremonyScreen" class="hidden">
+    <div class="panel ceremony-card">
+      <h2>🏆 스노우 대시 그랑프리 트로피 시상식</h2>
+      <p class="ceremony-sub">2라운드 등수별 리그에서 1등을 차지한 팀별 우승자들을 축하합니다!</p>
+      <div id="grandChampionBox" class="grand-box"></div>
+      <div id="leagueWinnersGrid" class="trophy-grid"></div>
+      <div class="results-actions" style="justify-content:center;">
+        <button id="btnCeremonyLobby" class="active">🏟️ 대기실로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/tracks.js"></script>
+  <script src="/shared/karts.js"></script>
+  <script src="/shared/items.js"></script>
+  <script src="/shared/matchmaker.js"></script>
+  <script src="/src/core/ModelRegistry.js"></script>
+  <script src="/src/core/SoundEngine.js"></script>
+  <script src="/src/core/ProceduralTextures.js"></script>
+  <script src="/src/tracks/TrackMath.js"></script>
+  <script src="/src/tracks/MeadowCastleTrack.js"></script>
+  <script src="/src/tracks/ArcticAuroraTrack.js"></script>
+  <script src="/src/entities/KartBuilder.js"></script>
+  <script src="/src/systems/ItemSystem.js"></script>
+  <script src="/src/physics/KartController.js"></script>
+  <script src="/src/network/NetworkClient.js"></script>
+  <script src="/src/main.js"></script>
+</body>
+</html>

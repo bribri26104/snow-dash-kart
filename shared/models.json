@@ -1,0 +1,10 @@
+{
+  "karts": {
+    "test_kart": { "url": null, "scale": 1.0, "rotationY": 0, "paintMesh": "Body" }
+  },
+  "landmarks": {
+    "castle_gate": { "url": null, "scale": 1.0, "rotationY": 0 },
+    "christmas_tree": { "url": null, "scale": 1.0, "rotationY": 0 },
+    "santa_sleigh": { "url": null, "scale": 1.0, "rotationY": 0 }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "snow-dash-kart",
+  "version": "1.0.0",
+  "description": "학급 연말 온라인 3D 카트 레이싱 게임 (최대 30명 대기실 · 방당 5명 실시간 멀티플레이어 · 등수별 2라운드 리그)",
+  "main": "server/server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
