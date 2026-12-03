@@ -65,10 +65,16 @@ class LobbyManager {
     this.broadcastLobbyState();
   }
 
-  verifyAdmin(socket, pin) {
+  verifyAdmin(socket, pin, observerOnly = false) {
     if (String(pin) === this.adminPin) {
       this.admins.add(socket.id);
-      socket.emit('admin:auth_ok', { ok: true });
+      socket.join('global_lobby');
+      // 관리자 전용 모드: 레이싱 참가자 목록(this.players)에서 제외하여 관리·중계만 수행!
+      if (observerOnly || this.players.has(socket.id)) {
+        this.players.delete(socket.id);
+      }
+      socket.emit('admin:auth_ok', { ok: true, observerOnly: true });
+      this.broadcastLobbyState();
     } else {
       socket.emit('admin:auth_ok', { ok: false, message: '관리자 PIN 번호가 올바르지 않습니다.' });
     }
@@ -157,6 +163,14 @@ class LobbyManager {
   }
 
   returnAllToLobby() {
+    // 아직 완주하지 못한 방이 남아 있으면 강제 종료로 현재 시점 등수·기록을 먼저 확정!
+    const prevPhase = this.phase;
+    this.activeRooms.forEach((room) => {
+      if (!room.completed) room.forceFinishAll();
+    });
+    if (prevPhase === 'round1') this.round1Completed = true;
+    if (prevPhase === 'round2') this.round2Completed = true;
+
     this.phase = 'lobby';
     this.players.forEach((p) => {
       if (p.roomId) {
@@ -166,7 +180,10 @@ class LobbyManager {
       }
     });
     this.activeRooms.clear();
-    this.io.emit('lobby:return_all', { round1Completed: this.round1Completed });
+    this.io.emit('lobby:return_all', {
+      round1Completed: this.round1Completed,
+      round2Completed: this.round2Completed
+    });
     this.broadcastLobbyState();
   }
 
@@ -182,8 +199,18 @@ class LobbyManager {
 
   forceFinishCurrentRound(socket) {
     if (!this.admins.has(socket.id)) return;
-    this.activeRooms.forEach((room) => room.forceFinishAll());
+    const prevPhase = this.phase;
+    this.activeRooms.forEach((room) => {
+      if (!room.completed) room.forceFinishAll();
+    });
+    if (prevPhase === 'round1') this.round1Completed = true;
+    if (prevPhase === 'round2') this.round2Completed = true;
     this.broadcastLobbyState();
+  }
+
+  openCeremonyForAll(socket) {
+    if (!this.admins.has(socket.id)) return;
+    this.io.emit('ceremony:open', { winners: this.ceremonyWinners });
   }
 
   resetTournament(socket) {
@@ -218,7 +245,10 @@ class LobbyManager {
     const p = this.players.get(socket.id);
     if (!p || !p.roomId) return;
     const room = this.activeRooms.get(p.roomId);
-    if (room) room.handleFinish(socket.id, finishTime);
+    if (room) {
+      room.handleFinish(socket.id, finishTime);
+      this.broadcastLobbyState();
+    }
   }
 
   handleDisconnect(socketId) {

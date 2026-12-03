@@ -31,7 +31,8 @@ app.get('/health', (_req, res) => {
 
 io.on('connection', (socket) => {
   socket.on('lobby:join', (profile) => lobby.joinLobby(socket, profile || {}));
-  socket.on('admin:auth', ({ pin }) => lobby.verifyAdmin(socket, pin));
+  socket.on('admin:auth', ({ pin, observerOnly }) => lobby.verifyAdmin(socket, pin, !!observerOnly));
+  socket.on('admin:open_ceremony', () => lobby.openCeremonyForAll(socket));
   socket.on('admin:start_round1', () => lobby.startRound(socket, 1));
   socket.on('admin:start_round2', () => lobby.startRound(socket, 2));
   socket.on('admin:return_lobby', () => {

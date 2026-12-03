@@ -12,6 +12,7 @@
       this.socket = null;
       this.isOnline = false;
       this.isAdmin = false;
+      this.isAdminObserver = false;
       this.myId = 'local_player';
 
       // 시뮬레이터 전용 상태 (최대 30명, 기본 24명 학급 구성)
@@ -24,39 +25,63 @@
       this.lastEmitAt = 0;
     }
 
-    connect(profile) {
-      // 실제 Socket.io 서버가 제공하는 환경인지 감지
+    connect(profile, adminPin = null) {
       const hasLiveSocketIO = (typeof global.io === 'function')
         && window.location.protocol.startsWith('http')
         && !window.location.href.includes('about:srcdoc');
 
       if (hasLiveSocketIO) {
         try {
-          this.socket = global.io();
-          this.isOnline = true;
-          this.bindSocketEvents(profile);
+          if (!this.socket) {
+            this.socket = global.io();
+            this.isOnline = true;
+            this.bindSocketEvents(profile, adminPin);
+          } else if (adminPin !== null) {
+            this.socket.emit('admin:auth', { pin: adminPin, observerOnly: true });
+          } else {
+            this.socket.emit('lobby:join', profile);
+          }
           return;
         } catch (_e) {
           this.isOnline = false;
         }
       }
 
-      // 미리보기/단독 실행 환경에서는 24명 학급 시뮬레이션 모드로 자동 동작
       this.isOnline = false;
-      this.initClassroomSimulator(profile);
+      if (adminPin !== null) {
+        if (String(adminPin) !== '1234') {
+          if (this.cb.onAdminAuth) this.cb.onAdminAuth({ ok: false, message: '관리자 PIN 번호(기본 1234)가 올바르지 않습니다.' });
+          return;
+        }
+        this.isAdmin = true;
+        this.isAdminObserver = true;
+        this.initClassroomSimulator(profile, true);
+        if (this.cb.onAdminAuth) this.cb.onAdminAuth({ ok: true, observerOnly: true });
+        return;
+      }
+      this.isAdminObserver = false;
+      this.initClassroomSimulator(profile, false);
     }
 
-    bindSocketEvents(profile) {
+    bindSocketEvents(profile, adminPin = null) {
       this.socket.on('connect', () => {
         this.myId = this.socket.id;
-        this.socket.emit('lobby:join', profile);
+        if (adminPin !== null) {
+          this.socket.emit('admin:auth', { pin: adminPin, observerOnly: true });
+        } else {
+          this.socket.emit('lobby:join', profile);
+        }
       });
       this.socket.on('lobby:state', (state) => {
         if (this.cb.onLobbyState) this.cb.onLobbyState(state, true);
       });
       this.socket.on('admin:auth_ok', (res) => {
         this.isAdmin = !!res.ok;
+        if (res.ok && res.observerOnly) this.isAdminObserver = true;
         if (this.cb.onAdminAuth) this.cb.onAdminAuth(res);
+      });
+      this.socket.on('ceremony:open', (data) => {
+        if (this.cb.onCeremonyOpen) this.cb.onCeremonyOpen(data);
       });
       this.socket.on('race:start', (payload) => {
         if (this.cb.onRaceStart) this.cb.onRaceStart(payload);
@@ -84,11 +109,12 @@
       });
     }
 
-    initClassroomSimulator(profile) {
-      this.myId = 'local_player';
+    initClassroomSimulator(profile, observerOnly = false) {
+      this.myId = observerOnly ? 'admin_observer' : 'local_player';
       this.simPhase = 'lobby';
       this.simRound1Completed = false;
-      this.isAdmin = true; // 미리보기에서는 교사 관리자 버튼을 바로 체험할 수 있게 기본 활성화
+      this.isAdmin = true;
+      this.isAdminObserver = !!observerOnly;
 
       const me = {
         id: this.myId,
@@ -123,7 +149,7 @@
         };
       });
 
-      this.simPlayers = [me, ...bots]; // 총 24명 (5·5·5·5·4 5개 조)
+      this.simPlayers = observerOnly ? [...bots] : [me, ...bots];
       this.emitSimLobby();
     }
 
@@ -142,9 +168,9 @@
       }
     }
 
-    authAdmin(pin) {
+    authAdmin(pin, observerOnly = true) {
       if (this.isOnline && this.socket) {
-        this.socket.emit('admin:auth', { pin });
+        this.socket.emit('admin:auth', { pin, observerOnly });
       } else {
         const ok = String(pin) === '1234';
         this.isAdmin = ok;
@@ -174,12 +200,16 @@
       this.simRooms = rooms;
       this.simPhase = roundNum === 2 ? 'round2' : 'round1';
 
+      this.emitSimLobby();
+      if (this.isAdminObserver) {
+        // 관리자 전용 시뮬레이션: 레이스에 참가하지 않고 실시간 관전/강제종료 대시보드 유지!
+        return;
+      }
       const myRoom = rooms.find((r) => r.players.some((p) => p.id === this.myId)) || rooms[0];
       const roster = myRoom.players.map((p, idx) => ({
         ...p,
         gridSlot: idx
       }));
-      this.emitSimLobby();
       if (this.cb.onRaceStart) {
         this.cb.onRaceStart({
           roomId: myRoom.roomId,
@@ -270,8 +300,19 @@
     forceFinishRound() {
       if (this.isOnline && this.socket) {
         this.socket.emit('admin:force_finish');
+      } else if (this.isAdminObserver) {
+        const roundNum = this.simPhase === 'round2' ? 2 : 1;
+        this.reportSimRoomResults(roundNum, '__none__', []);
+        this.simPhase = 'lobby';
+        this.emitSimLobby();
       } else if (this.cb.onForceFinished) {
         this.cb.onForceFinished(null);
+      }
+    }
+
+    openCeremonyForAll() {
+      if (this.isOnline && this.socket && this.isAdmin) {
+        this.socket.emit('admin:open_ceremony');
       }
     }
 

@@ -158,10 +158,19 @@
         if (res.ok) {
           document.getElementById('adminLoginRow').classList.add('hidden');
           document.getElementById('adminControls').classList.remove('hidden');
-          showToast('🔑 교사(관리자) 모드가 활성화되었습니다.');
+          if (res.observerOnly) {
+            enterLobbyView();
+            showToast('🔑 교사(관리자) 전용 통제실에 입장했습니다. (레이싱 미참가)');
+          } else {
+            showToast('🔑 교사(관리자) 모드가 활성화되었습니다.');
+          }
         } else {
           showToast(res.message || 'PIN 번호가 올바르지 않습니다.');
         }
+      },
+      onCeremonyOpen(data) {
+        if (data && data.winners) latestCeremonyWinners = data.winners;
+        showCeremonyScreen();
       },
       onRaceStart(payload) {
         startRoomRace(payload);
@@ -315,12 +324,39 @@
       const forceLobbyBtn = document.getElementById('btnAdminForceLobby');
       if (forceLobbyBtn) forceLobbyBtn.classList.toggle('hidden', state.phase === 'lobby');
 
+      const hasAnyR1Rank = state.players.some((p) => p.round1Rank);
+      const canStartR2 = (state.round1Completed || hasAnyR1Rank) && state.phase === 'lobby';
       const r2Btn = document.getElementById('btnAdminRound2');
-      r2Btn.disabled = !state.round1Completed;
-      r2Btn.classList.toggle('active', state.round1Completed);
-      document.getElementById('lobbyPhaseHint').textContent = state.round1Completed
-        ? '✅ 1라운드 완료! 이제 1등끼리, 2등끼리 모여 2라운드 북극 오로라 결승을 시작할 수 있습니다.'
-        : '모든 학생이 입장하면 교사(관리자)가 1라운드 시작 버튼을 눌러 랜덤 조 편성으로 경기를 시작합니다.';
+      r2Btn.disabled = !canStartR2;
+      r2Btn.classList.toggle('active', canStartR2);
+
+      const backGarageBtn = document.getElementById('btnBackToGarage');
+      if (backGarageBtn) backGarageBtn.classList.toggle('hidden', net.isAdminObserver);
+
+      // 관리자 전용 실시간 경기 현황 중계 보드 (경기 진행 중일 때 표시)
+      const monitorEl = document.getElementById('adminLiveMonitor');
+      if (monitorEl) {
+        if (state.phase !== 'lobby' && state.rooms && state.rooms.length > 0) {
+          monitorEl.classList.remove('hidden');
+          monitorEl.innerHTML = `<div class="mon-title">📡 ${state.phase === 'round2' ? '2라운드 결승' : '1라운드 예선'} 실시간 경기 현황</div>` +
+            `<div class="mon-grid">` +
+            state.rooms.map((rm) => {
+              const list = rm.results || rm.players || [];
+              const doneCnt = list.filter((x) => x.finished).length;
+              return `<div class="mon-card"><strong>${rm.label}</strong> <span>(${doneCnt}/${list.length} 완주)</span>` +
+                list.map((x, idx) => `<div class="mon-row">${idx + 1}. ${x.nickname} ${x.finished ? '✅' : '🏎️'}</div>`).join('') +
+                `</div>`;
+            }).join('') + `</div>`;
+        } else {
+          monitorEl.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('lobbyPhaseHint').textContent = state.phase !== 'lobby'
+        ? '🏎️ 현재 경기가 진행 중입니다! 오래 걸리는 학생이 있으면 [진행 경기 강제 종료]로 현재 시점 기록을 확정하세요.'
+        : (canStartR2
+          ? '✅ 1라운드 완료! 이제 1등끼리, 2등끼리 모여 2라운드 북극 오로라 결승을 시작할 수 있습니다.'
+          : '모든 학생이 입장하면 교사(관리자)가 1라운드 시작 버튼을 눌러 랜덤 조 편성으로 경기를 시작합니다.');
 
       const grid = document.getElementById('lobbyGrid');
       grid.innerHTML = '';
@@ -648,6 +684,12 @@
     }
 
     // === 버튼 이벤트 ===
+    document.getElementById('btnGarageAdminLogin').addEventListener('click', () => {
+      soundFx.ensure();
+      const pin = document.getElementById('garageAdminPin').value.trim();
+      if (!pin) { showToast('관리자 PIN 번호(기본 1234)를 입력해 주세요.'); return; }
+      net.connect(playerChoice, pin);
+    });
     document.getElementById('btnEnterLobby').addEventListener('click', () => {
       soundFx.ensure();
       if (!net.socket && net.simPlayers.length === 0) {
@@ -670,7 +712,7 @@
     });
     document.getElementById('btnReturnLobby').addEventListener('click', () => net.returnToLobby());
     document.getElementById('btnOpenCeremony').addEventListener('click', showCeremonyScreen);
-    document.getElementById('btnLobbyCeremony').addEventListener('click', showCeremonyScreen);
+    document.getElementById('btnLobbyCeremony').addEventListener('click', () => { net.openCeremonyForAll(); showCeremonyScreen(); });
     document.getElementById('btnCeremonyLobby').addEventListener('click', () => net.returnToLobby());
     document.getElementById('btnHudForceFinish').addEventListener('click', () => net.forceFinishRound());
     document.getElementById('btnAdminForceLobby').addEventListener('click', () => net.forceFinishRound());
