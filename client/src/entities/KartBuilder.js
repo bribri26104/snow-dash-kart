@@ -819,6 +819,22 @@
       this.boostFlame.visible = false;
       this.bodyRoot.add(this.boostFlame);
 
+      // 드리프트 시 뒷바퀴 양쪽에서 선명하게 튀는 황금·주황·청백 불꽃 스파크 24개!
+      this.driftSparksGroup = new THREE.Group();
+      this.driftSparkMeshes = [];
+      const sparkGeo = new THREE.BoxGeometry(0.16, 0.16, 1.05);
+      const sparkColors = [0xfef08a, 0xfacc15, 0xf97316, 0x38bdf8];
+      for (let i = 0; i < 24; i++) {
+        const sm = new THREE.Mesh(
+          sparkGeo,
+          new THREE.MeshBasicMaterial({ color: sparkColors[i % sparkColors.length] })
+        );
+        this.driftSparksGroup.add(sm);
+        this.driftSparkMeshes.push({ mesh: sm, side: i < 12 ? -1 : 1, seed: i * 1.37 });
+      }
+      this.driftSparksGroup.visible = false;
+      this.bodyRoot.add(this.driftSparksGroup);
+
       this.shieldMesh = new THREE.Mesh(
         new THREE.SphereGeometry(2.45, 16, 14),
         new THREE.MeshStandardMaterial({
@@ -946,6 +962,32 @@
       if (this.freezeMesh) {
         this.freezeMesh.visible = !!opts.frozen;
       }
+      // 드리프트 타이어 불꽃 애니메이션
+      if (this.driftSparksGroup) {
+        const showSparks = !!opts.drifting;
+        this.driftSparksGroup.visible = showSparks;
+        if (showSparks) {
+          const now = Date.now() * 0.018;
+          this.driftSparkMeshes.forEach((sp) => {
+            const life = (now + sp.seed) % 1.0;
+            const spreadX = sp.side * (0.25 + life * 0.95) + Math.sin(sp.seed * 9 + now) * 0.32;
+            sp.mesh.position.set(
+              sp.side * 1.18 + spreadX,
+              0.22 + Math.sin(life * Math.PI) * 1.15,
+              -1.1 - life * 3.1
+            );
+            sp.mesh.rotation.y = sp.side * 0.35;
+            sp.mesh.rotation.x = -0.25 + life * 0.6;
+            const sc = Math.max(0.18, (1 - life * 0.75) * 1.45);
+            sp.mesh.scale.set(sc, sc, sc * 1.35);
+          });
+        }
+      }
+
+      // 오르막·내리막 언덕 경사에 맞춘 자연스러운 차체 피치(기울기)
+      const targetPitch = opts.slopePitch || 0;
+      this.bodyRoot.rotation.x += (targetPitch - this.bodyRoot.rotation.x) * 0.22;
+
       const targetScale = opts.shrunk ? 0.58 : 1.0;
       const cur = this.bodyRoot.scale.x;
       const next = cur + (targetScale - cur) * 0.18;

@@ -190,15 +190,15 @@
 
     startRound(roundNum) {
       if (this.isOnline && this.socket) {
-        this.socket.emit(roundNum === 2 ? 'admin:start_round2' : 'admin:start_round1');
+        this.socket.emit(roundNum === 3 ? 'admin:start_round3' : (roundNum === 2 ? 'admin:start_round2' : 'admin:start_round1'));
         return;
       }
       // 시뮬레이터: 공용 MatchMaker로 24명 조 편성 (1라운드 랜덤 / 2라운드 등수별)
-      const rooms = roundNum === 2
-        ? MatchMaker.assignRound2ByRank(this.simPlayers)
-        : MatchMaker.assignRound1Random(this.simPlayers);
+      const rooms = roundNum === 3
+        ? MatchMaker.assignRound3ByRank(this.simPlayers)
+        : (roundNum === 2 ? MatchMaker.assignRound2ByRank(this.simPlayers) : MatchMaker.assignRound1Random(this.simPlayers));
       this.simRooms = rooms;
-      this.simPhase = roundNum === 2 ? 'round2' : 'round1';
+      this.simPhase = roundNum === 3 ? 'round3' : (roundNum === 2 ? 'round2' : 'round1');
 
       this.emitSimLobby();
       if (this.isAdminObserver) {
@@ -254,7 +254,7 @@
       });
       if (roundNum === 1) {
         this.simRound1Completed = true;
-      } else if (roundNum === 2) {
+      } else if (roundNum === 2 || roundNum === 3) {
         this.simRound2Completed = true;
         // 2라운드 각 리그별 1등 우승자 집계 (1라운드 1등 팀 리그 우승자가 최고 대상!)
         this.simCeremonyWinners = this.simRooms.map((rm) => {

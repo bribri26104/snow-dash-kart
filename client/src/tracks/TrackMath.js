@@ -79,7 +79,10 @@
         uvs.push(1, v);
       }
 
+      const gap = options.gapRange || null;
       for (let i = 0; i < segs; i++) {
+        const tMid = (i + 0.5) / segs;
+        if (gap && tMid >= gap[0] && tMid <= gap[1]) continue;
         const a = i * 2;
         const b = a + 1;
         const c = a + 2;
@@ -106,7 +109,7 @@
       return mesh;
     }
 
-    buildRoadBankMesh(color, yDrop = 2.6) {
+    buildRoadBankMesh(color, yDrop = 2.6, gapRange = null) {
       // 언덕/다리 구간에서 도로 아래가 비어 보이지 않도록 측면 지지대 생성
       const segs = this.sampleCount;
       const halfW = this.roadWidth * 0.5 + 0.35;
@@ -122,6 +125,8 @@
           positions.push(topPt.x, topPt.y - yDrop, topPt.z);
         }
         for (let i = 0; i < segs; i++) {
+          const tMid = (i + 0.5) / segs;
+          if (gapRange && tMid >= gapRange[0] && tMid <= gapRange[1]) continue;
           const a = base + i * 2;
           const b = a + 1;
           const c = a + 2;
@@ -226,20 +231,29 @@
           pad.rotation.x = -Math.PI / 2;
           group.add(pad);
           gimmickColliders.push({ type: 'boost', pos, radius: 3.4 });
-        } else if (g.type === 'jump') {
+        } else if (g.type === 'jump' || g.type === 'superjump') {
+          const isSuper = g.type === 'superjump';
           const rampGroup = new THREE.Group();
           rampGroup.position.copy(pos);
           rampGroup.rotation.y = yaw;
           const ramp = new THREE.Mesh(
-            new THREE.BoxGeometry(g.width || 4.2, 0.4, g.length || 6.5),
-            new THREE.MeshStandardMaterial({ map: boostTex, color: 0xf59e0b, roughness: 0.5 })
+            new THREE.BoxGeometry(g.width || 4.2, isSuper ? 0.55 : 0.4, g.length || 6.5),
+            new THREE.MeshStandardMaterial({
+              map: boostTex,
+              color: isSuper ? 0x38bdf8 : 0xf59e0b,
+              emissive: isSuper ? 0x0284c7 : 0x000000,
+              emissiveIntensity: isSuper ? 0.55 : 0,
+              roughness: 0.4
+            })
           );
-          ramp.position.set(0, 0.65, 0);
-          ramp.rotation.x = -0.22;
+          ramp.position.set(0, isSuper ? 1.15 : 0.65, 0);
+          ramp.rotation.x = isSuper ? -0.32 : -0.22;
           ramp.castShadow = true;
           rampGroup.add(ramp);
           group.add(rampGroup);
-          gimmickColliders.push({ type: 'jump', pos, radius: 3.6 });
+          gimmickColliders.push({ type: g.type, pos, radius: isSuper ? 4.4 : 3.6 });
+        } else if (g.type === 'sandstorm') {
+          gimmickColliders.push({ type: 'sandstorm', pos, radius: g.radius || 24.0 });
         } else if (g.type === 'mud') {
           const r = g.radius || 4.2;
           const mudGroup = new THREE.Group();

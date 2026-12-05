@@ -81,7 +81,33 @@
     return rooms;
   }
 
-  const MatchMaker = { computeRoomSizes, assignRound1Random, assignRound2ByRank };
+  function assignRound3ByRank(players) {
+    // 2라운드 등수 우선(없으면 1라운드 등수), 동등수 내 완주 기록 순 정렬
+    const sorted = [...players.slice(0, 30)].sort((a, b) => {
+      const ra = a.round2Rank || a.round1Rank || 99;
+      const rb = b.round2Rank || b.round1Rank || 99;
+      if (ra !== rb) return ra - rb;
+      return (a.round2Time || a.round1Time || 999) - (b.round2Time || b.round1Time || 999);
+    });
+    const sizes = computeRoomSizes(sorted.length, 5);
+    const rooms = [];
+    let cursor = 0;
+    sizes.forEach((sz, idx) => {
+      const members = sorted.slice(cursor, cursor + sz);
+      cursor += sz;
+      rooms.push({
+        roomId: `r3_league_${idx + 1}`,
+        label: `3R ${LEAGUE_NAMES[idx] || (idx + 1) + '리그'}`,
+        trackKey: 'egypt_desert',
+        round: 3,
+        tierRank: idx + 1,
+        players: members
+      });
+    });
+    return rooms;
+  }
+
+  const MatchMaker = { computeRoomSizes, assignRound1Random, assignRound2ByRank, assignRound3ByRank };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = MatchMaker;

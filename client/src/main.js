@@ -22,7 +22,7 @@
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(58, container.clientWidth / container.clientHeight, 0.5, 700);
+    const camera = new THREE.PerspectiveCamera(58, container.clientWidth / container.clientHeight, 0.5, 2400);
 
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
     scene.add(hemiLight);
@@ -407,6 +407,8 @@
       document.getElementById('ceremonyScreen').classList.add('hidden');
       document.getElementById('countdownOverlay').classList.add('hidden');
       document.getElementById('blizzardOverlay').classList.add('hidden');
+      document.getElementById('boostLinesOverlay').classList.add('hidden');
+      document.getElementById('sandstormOverlay').classList.add('hidden');
       blizzardTimer = 0;
       soundFx.stopBgm();
       syncGaragePreview();
@@ -426,6 +428,8 @@
       document.getElementById('ceremonyScreen').classList.add('hidden');
       document.getElementById('countdownOverlay').classList.add('hidden');
       document.getElementById('blizzardOverlay').classList.add('hidden');
+      document.getElementById('boostLinesOverlay').classList.add('hidden');
+      document.getElementById('sandstormOverlay').classList.add('hidden');
       blizzardTimer = 0;
       soundFx.stopBgm();
     }
@@ -453,6 +457,8 @@
       blizzardTimer = 0;
 
       document.getElementById('blizzardOverlay').classList.add('hidden');
+      document.getElementById('boostLinesOverlay').classList.add('hidden');
+      document.getElementById('sandstormOverlay').classList.add('hidden');
       document.getElementById('garageScreen').classList.add('hidden');
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('resultsScreen').classList.add('hidden');
@@ -461,13 +467,18 @@
 
       const cfg = TRACK_CONFIGS[payload.trackKey];
       scene.background = new THREE.Color(cfg.skyColor);
-      scene.fog = new THREE.Fog(cfg.fogColor, 190, 560);
+      scene.fog = payload.trackKey === 'egypt_desert' ? new THREE.Fog(cfg.fogColor, 420, 1550) : new THREE.Fog(cfg.fogColor, 190, 560);
 
       if (payload.trackKey === 'meadow_castle') {
         hemiLight.intensity = 0.92;
         dirLight.intensity = 1.1;
         dirLight.color.setHex(0xfffbeb);
         currentTrack = new MeadowCastleTrack(cfg, registry);
+      } else if (payload.trackKey === 'egypt_desert') {
+        hemiLight.intensity = 0.96;
+        dirLight.intensity = 1.18;
+        dirLight.color.setHex(0xfff3d1);
+        currentTrack = new EgyptDesertTrack(cfg, registry);
       } else {
         hemiLight.intensity = 0.55;
         dirLight.intensity = 0.72;
@@ -611,7 +622,7 @@
       }
 
       document.getElementById('resultsTitle').textContent =
-        currentRoomMeta && currentRoomMeta.round === 2
+        currentRoomMeta && (currentRoomMeta.round === 2 || currentRoomMeta.round === 3)
           ? `🏆 ${currentRoomMeta.label} 최종 순위${wasForced ? ' (관리자 종료)' : ''}`
           : `🏁 ${currentRoomMeta ? currentRoomMeta.label : '1라운드'} 경기 결과${wasForced ? ' (관리자 종료)' : ''}`;
 
@@ -633,7 +644,7 @@
         tbody.appendChild(tr);
       });
 
-      const isRound2 = currentRoomMeta && currentRoomMeta.round === 2;
+      const isRound2 = currentRoomMeta && (currentRoomMeta.round === 2 || currentRoomMeta.round === 3);
       document.getElementById('resultsSub').textContent = isRound2
         ? '모든 리그의 2라운드 결승이 마무리되었습니다! 팀별 우승자 트로피 시상식으로 이동하세요.'
         : '전원 대기실로 돌아가면 1등끼리, 2등끼리 모여 2라운드 북극 오로라 결승을 진행합니다!';
@@ -706,6 +717,7 @@
     });
     document.getElementById('btnAdminRound1').addEventListener('click', () => net.startRound(1));
     document.getElementById('btnAdminRound2').addEventListener('click', () => net.startRound(2));
+    document.getElementById('btnAdminRound3').addEventListener('click', () => net.startRound(3));
     document.getElementById('btnAdminReset').addEventListener('click', () => {
       net.resetTournament();
       showToast('🔄 토너먼트 기록이 초기화되었습니다.');
@@ -834,7 +846,7 @@
       const ox = (w - spanX * scale) * 0.5 - b.minX * scale;
       const oz = (h - spanZ * scale) * 0.5 - b.minZ * scale;
 
-      miniCtx.strokeStyle = playerChoice.trackKey === 'arctic_aurora' ? '#38bdf8' : '#cbd5e1';
+      miniCtx.strokeStyle = playerChoice.trackKey === 'arctic_aurora' ? '#38bdf8' : (playerChoice.trackKey === 'egypt_desert' ? '#f59e0b' : '#cbd5e1');
       miniCtx.lineWidth = 6;
       miniCtx.beginPath();
       currentTrack.math.samples.forEach((s, i) => {
@@ -843,6 +855,14 @@
       });
       miniCtx.closePath();
       miniCtx.stroke();
+      if (currentTrack.altSamples && currentTrack.altSamples.length > 1) {
+        miniCtx.beginPath();
+        currentTrack.altSamples.forEach((pt, i) => {
+          const x = pt.x * scale + ox, y = pt.z * scale + oz;
+          if (i === 0) miniCtx.moveTo(x, y); else miniCtx.lineTo(x, y);
+        });
+        miniCtx.stroke();
+      }
 
       const allEntries = [...racers, ...Array.from(remotePeers.values())];
       allEntries.forEach((r) => {
@@ -946,6 +966,20 @@
       if (blizzardTimer > 0) {
         blizzardTimer = Math.max(0, blizzardTimer - dt);
         if (blizzardTimer === 0) document.getElementById('blizzardOverlay').classList.add('hidden');
+      }
+      // 부스터 방사형 황금 스피드라인 연출(image_1b5f9d) & 다이나믹 FOV + 모래폭풍 시야 흐림
+      if (playerController) {
+        const boosting = playerController.boostTimer > 0 && mode === 'racing';
+        document.getElementById('boostLinesOverlay').classList.toggle('hidden', !boosting);
+        const targetFov = boosting ? 67 : 58;
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+        }
+        document.getElementById('sandstormOverlay').classList.toggle('hidden', !(playerController.inSandstorm && mode === 'racing'));
+      } else {
+        document.getElementById('boostLinesOverlay').classList.add('hidden');
+        document.getElementById('sandstormOverlay').classList.add('hidden');
       }
 
       if (mode === 'racing' && playerController && playerController.finished) {

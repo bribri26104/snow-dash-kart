@@ -184,6 +184,24 @@
       box-shadow: inset 0 0 110px 42px rgba(224, 242, 254, 0.88);
       background: radial-gradient(circle, rgba(224,242,254,0.08) 38%, rgba(186,230,253,0.72) 100%);
     }
+    #sandstormOverlay {
+      position: fixed; inset: 0; z-index: 19; pointer-events: none;
+      backdrop-filter: blur(4px);
+      background: radial-gradient(circle, rgba(217, 160, 91, 0.28) 25%, rgba(180, 118, 48, 0.78) 100%);
+      animation: sandPulse 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes sandPulse {
+      from { opacity: 0.82; }
+      to   { opacity: 1.0; }
+    }
+    #boostLinesOverlay {
+      position: fixed; inset: 0; z-index: 17; pointer-events: none;
+      animation: boostPulse 0.18s linear infinite alternate;
+    }
+    @keyframes boostPulse {
+      from { transform: scale(1.0); opacity: 0.78; }
+      to   { transform: scale(1.045); opacity: 1.0; }
+    }
     #lightningOverlay {
       position: fixed; inset: 0; z-index: 36; pointer-events: none;
       background: rgba(254, 249, 195, 0.78);
@@ -287,6 +305,33 @@
 <body>
   <div id="viewport"></div>
   <div id="blizzardOverlay" class="hidden"></div>
+  <div id="sandstormOverlay" class="hidden"></div>
+  <svg id="boostLinesOverlay" class="hidden" viewBox="0 0 1000 600" preserveAspectRatio="none">
+    <g stroke="#fde047" stroke-width="6" stroke-linecap="round" opacity="0.92">
+      <line x1="500" y1="150" x2="500" y2="10" />
+      <line x1="390" y1="175" x2="210" y2="10" />
+      <line x1="610" y1="175" x2="790" y2="10" />
+      <line x1="310" y1="240" x2="40"  y2="80" />
+      <line x1="690" y1="240" x2="960" y2="80" />
+      <line x1="280" y1="315" x2="10"  y2="290" />
+      <line x1="720" y1="315" x2="990" y2="290" />
+      <line x1="305" y1="395" x2="40"  y2="530" />
+      <line x1="695" y1="395" x2="960" y2="530" />
+      <line x1="390" y1="450" x2="240" y2="595" />
+      <line x1="610" y1="450" x2="760" y2="595" />
+      <line x1="500" y1="465" x2="500" y2="595" />
+    </g>
+    <g stroke="#facc15" stroke-width="3.5" stroke-linecap="round" opacity="0.78">
+      <line x1="445" y1="160" x2="365" y2="15" />
+      <line x1="555" y1="160" x2="635" y2="15" />
+      <line x1="290" y1="275" x2="15"  y2="185" />
+      <line x1="710" y1="275" x2="985" y2="185" />
+      <line x1="295" y1="355" x2="15"  y2="415" />
+      <line x1="705" y1="355" x2="985" y2="415" />
+      <line x1="450" y1="460" x2="380" y2="595" />
+      <line x1="550" y1="460" x2="620" y2="595" />
+    </g>
+  </svg>
   <div id="lightningOverlay" class="hidden"></div>
   <div id="countdownOverlay" class="hidden">3</div>
   <div id="toastBox" class="hidden"></div>
@@ -359,7 +404,8 @@
         </div>
         <div id="adminControls" class="admin-actions hidden">
           <button id="btnAdminRound1" class="active">🎲 1라운드 시작 (랜덤 조 · 초원 성채)</button>
-          <button id="btnAdminRound2" disabled>🏆 2라운드 결승 (등수별 · 북극 오로라)</button>
+          <button id="btnAdminRound2" disabled>🏆 2라운드 (등수별 · 북극 오로라)</button>
+          <button id="btnAdminRound3" class="gold-btn">🏜️ 3라운드 이집트 (사막 서킷)</button>
           <button id="btnAdminForceLobby" class="danger-btn hidden">⏹️ 진행 경기 강제 종료</button>
           <button id="btnLobbyCeremony" class="gold-btn hidden">🏆 우승자 시상식 보기</button>
           <button id="btnAdminReset">초기화</button>
@@ -481,6 +527,7 @@
   <script src="/src/tracks/TrackMath.js"></script>
   <script src="/src/tracks/MeadowCastleTrack.js"></script>
   <script src="/src/tracks/ArcticAuroraTrack.js"></script>
+  <script src="/src/tracks/EgyptDesertTrack.js"></script>
   <script src="/src/entities/KartBuilder.js"></script>
   <script src="/src/systems/ItemSystem.js"></script>
   <script src="/src/physics/KartController.js"></script>

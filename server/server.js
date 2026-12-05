@@ -35,6 +35,7 @@ io.on('connection', (socket) => {
   socket.on('admin:open_ceremony', () => lobby.openCeremonyForAll(socket));
   socket.on('admin:start_round1', () => lobby.startRound(socket, 1));
   socket.on('admin:start_round2', () => lobby.startRound(socket, 2));
+  socket.on('admin:start_round3', () => lobby.startRound(socket, 3));
   socket.on('admin:return_lobby', () => {
     if (lobby.admins.has(socket.id)) lobby.returnAllToLobby();
   });

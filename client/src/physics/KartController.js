@@ -67,6 +67,8 @@
       this.raceTime = 0;
       this.finishTime = null;
       this.finished = false;
+      this.inSandstorm = false;
+      this.isDriftingNow = false;
       this.statusText = '정상 주행';
       this.statusType = 'normal';
     }
@@ -183,9 +185,22 @@
 
       const closest = this.track.math.getClosestPoint(this.pos.x, this.pos.z);
       const halfRoad = this.track.math.roadWidth * 0.5;
-      const offRoad = Math.abs(closest.lateral) > halfRoad + 0.5;
+      const onAltRoad = this.track.isOnAltRoad ? this.track.isOnAltRoad(this.pos.x, this.pos.z) : false;
+      const offRoad = !onAltRoad && (Math.abs(closest.lateral) > halfRoad + 0.5);
 
       // 호수 / 깨진 얼음 바다 추락 체크
+      // 슈퍼 점프대 뒤 끊긴 절벽 협곡 추락 체크 (점프하지 않고 떨어지면 구조 드론 복귀!)
+      if (this.track.isInCanyonGap && this.track.isInCanyonGap(closest) && !this.airborne && this.pitInvulnTimer <= 0) {
+        this.waterRescueTimer = 1.45;
+        this.waterRescueStart.set(this.pos.x, this.pos.y - 6.0, this.pos.z);
+        const landFrame = this.track.math.getFrameAt(0.292);
+        this.waterRescueTarget.set(landFrame.pos.x, landFrame.pos.y + 0.35, landFrame.pos.z);
+        this.waterRescueYaw = Math.atan2(landFrame.tangent.x, landFrame.tangent.z);
+        this.vel.set(0, 0, 0);
+        this.speed = 0;
+        if (!this.isAI && this.soundFx) this.soundFx.playSplash();
+        return;
+      }
       if (this.track.isInLake && this.track.isInLake(this.pos.x, this.pos.z, closest) && !this.airborne && this.pitInvulnTimer <= 0) {
         this.waterRescueTimer = 1.5;
         this.waterRescueStart.set(this.pos.x, -1.2, this.pos.z);
@@ -224,6 +239,7 @@
       // 기믹 충돌 체크
       let inMud = false;
       let inDeepMud = false;
+      let inSandstorm = false;
       for (const g of this.track.gimmickColliders) {
         const dx = this.pos.x - g.pos.x;
         const dz = this.pos.z - g.pos.z;
@@ -236,6 +252,21 @@
             this.airborne = true;
             this.boostTimer = Math.max(this.boostTimer, 0.9);
             if (!this.isAI && this.soundFx) this.soundFx.playJump();
+          } else if (g.type === 'superjump' && !this.airborne) {
+            this.vy = 18.2;
+            this.airborne = true;
+            this.boostTimer = Math.max(this.boostTimer, 2.2);
+            this.speed = Math.max(this.speed, 40);
+            if (!this.isAI && this.soundFx) this.soundFx.playJump();
+            if (!this.isAI && this.soundFx) this.soundFx.playBoost();
+          } else if (g.type === 'sandstorm') {
+            inSandstorm = true;
+          } else if (g.type === 'arch_waterfall') {
+            if (this.track.isArchWaterfallActive && this.track.isArchWaterfallActive() && this.shieldTimer <= 0 && this.slipTimer <= 0.1) {
+              this.slipTimer = 1.65;
+              this.speed *= 0.55;
+              if (!this.isAI && this.soundFx) this.soundFx.playSplash();
+            }
           } else if (g.type === 'mud' && !this.airborne) {
             inMud = true;
           } else if (g.type === 'deep_mud' && !this.airborne) {
@@ -282,10 +313,16 @@
 
       // 조향 & 드리프트
       const steerInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-      const isDrifting = input.drift && Math.abs(this.speed) > 10;
+      const isDrifting = input.drift && Math.abs(this.speed) > 6;
       const steerRate = (isDrifting ? 2.45 : 1.9) * handlingMul * (this.slipTimer > 0 ? 1.3 : 1.0);
       const speedTurnScale = Math.min(1, Math.abs(this.speed) / 8);
       this.yaw += steerInput * steerRate * speedTurnScale * dt * (this.speed >= 0 ? 1 : -1);
+      // 모래 폭풍 진입 시 강풍으로 조향이 좌우로 흔들림!
+      this.inSandstorm = inSandstorm;
+      this.isDriftingNow = isDrifting && !this.airborne;
+      if (inSandstorm) {
+        this.yaw += Math.sin(this.raceTime * 10.5 + this.gridSlot) * dt * 1.45;
+      }
 
       this.wasInDeepMud = inDeepMud;
       // 깊은 진흙지대 1바퀴 회전 / 바나나 스핀
@@ -322,7 +359,10 @@
       else if (inDeepMud && !ignoreMud) maxSpeed = baseTop * 0.30;
       else if (this.boostTimer > 0) maxSpeed = baseTop * 1.35;
       else if (inMud && !ignoreMud) maxSpeed = baseTop * (0.52 + mudResist * 0.32);
-      else if (offRoad && !ignoreMud) maxSpeed = baseTop * (0.66 + mudResist * 0.16);
+      else if (offRoad && !ignoreMud) {
+        const offMul = this.track.config.offRoadSpeedMul !== undefined ? this.track.config.offRoadSpeedMul : 0.66;
+        maxSpeed = baseTop * (offMul + mudResist * 0.14);
+      }
 
       const accel = this.boostTimer > 0 ? baseAccel * 1.45 : baseAccel;
       if (input.up) {
@@ -383,26 +423,90 @@
           this.vel.x = nx * 8;
           this.vel.z = nz * 8;
           this.speed = Math.min(this.speed, 4) * -0.45;
-          if ((ob.type === 'sheep' || ob.type === 'bear') && ob.ref) {
+          if ((ob.type === 'sheep' || ob.type === 'bear' || ob.type === 'mummy' || ob.type === 'camel' || ob.type === 'genie' || ob.type === 'jasmine') && ob.ref) {
             hitCritter = ob.type;
             if (ob.ref.shockTimer <= 0.4) {
-              if (this.track.triggerSheepShock) this.track.triggerSheepShock(ob.ref);
-              if (this.track.triggerBearShock) this.track.triggerBearShock(ob.ref);
-              if (!this.isAI && this.soundFx && this.soundFx.playSheep) this.soundFx.playSheep();
+              if (ob.type === 'sheep' && this.track.triggerSheepShock) this.track.triggerSheepShock(ob.ref);
+              if (ob.type === 'bear' && this.track.triggerBearShock) this.track.triggerBearShock(ob.ref);
+              if (ob.type === 'mummy' && this.track.triggerMummyShout) this.track.triggerMummyShout(ob.ref);
+              if (ob.type === 'camel' && this.track.triggerCamelShout) this.track.triggerCamelShout(ob.ref);
+              if (ob.type === 'genie' && this.track.triggerGenieShout) this.track.triggerGenieShout(ob.ref);
+              if (ob.type === 'jasmine' && this.track.triggerJasmineShout) this.track.triggerJasmineShout(ob.ref);
+              if (!this.isAI && this.soundFx) {
+                if (ob.type === 'mummy' && this.soundFx.playMummy) this.soundFx.playMummy();
+                else if ((ob.type === 'genie' || ob.type === 'jasmine') && this.soundFx.playItemPickup) this.soundFx.playItemPickup();
+                else if (this.soundFx.playSheep) this.soundFx.playSheep();
+              }
             }
+          }
+        }
+      }
+
+
+      // 정밀 직사각형 벽(부조 벽, 긴 분수대 등) OBB 충돌 — 보이지 않는 여백 없이 실제 벽면에 닿을 때만 충돌!
+      const boxes = this.track.solidBoxes || [];
+      for (const bx of boxes) {
+        const dx = this.pos.x - bx.cx;
+        const dz = this.pos.z - bx.cz;
+        // 월드 -> 박스 로컬 좌표 변환 (회전 -bx.yaw)
+        const lx =  dx * bx.cosY - dz * bx.sinY;
+        const lz =  dx * bx.sinY + dz * bx.cosY;
+        const kartR = 1.25;
+        const clampedX = Math.max(-bx.halfW, Math.min(bx.halfW, lx));
+        const clampedZ = Math.max(-bx.halfD, Math.min(bx.halfD, lz));
+        let diffX = lx - clampedX;
+        let diffZ = lz - clampedZ;
+        const d2 = diffX * diffX + diffZ * diffZ;
+        if (d2 < kartR * kartR) {
+          let pushX = 0, pushZ = 0;
+          if (d2 > 0.00001) {
+            const d = Math.sqrt(d2);
+            const pen = kartR - d + 0.08;
+            pushX = (diffX / d) * pen;
+            pushZ = (diffZ / d) * pen;
+          } else {
+            // 중심이 박스 내부에 들어간 경우 가장 가까운 면으로 밀어냄
+            const ox = bx.halfW - Math.abs(lx);
+            const oz = bx.halfD - Math.abs(lz);
+            if (ox < oz) pushX = (lx >= 0 ? 1 : -1) * (ox + kartR + 0.08);
+            else pushZ = (lz >= 0 ? 1 : -1) * (oz + kartR + 0.08);
+          }
+          // 로컬 -> 월드 좌표 역변환 (회전 +bx.yaw)
+          const wx =  pushX * bx.cosY + pushZ * bx.sinY;
+          const wz = -pushX * bx.sinY + pushZ * bx.cosY;
+          this.pos.x += wx;
+          this.pos.z += wz;
+          const wLen = Math.hypot(wx, wz) || 1;
+          const nwx = wx / wLen, nwz = wz / wLen;
+          const vn = this.vel.x * nwx + this.vel.z * nwz;
+          if (vn < 0) {
+            this.vel.x -= nwx * vn * 1.25;
+            this.vel.z -= nwz * vn * 1.25;
+            this.speed *= 0.72;
           }
         }
       }
 
       // 성벽·수정얼음 동굴 corridorRanges 벽면 통과 원천 차단
       const after = this.track.math.getClosestPoint(this.pos.x, this.pos.z);
-      let maxLateral = halfRoad + 26.0;
+      let maxLateral = this.track.config.id === "egypt_desert" ? 260.0 : (onAltRoad ? 140.0 : (halfRoad + 26.0));
       let inCorridorWall = false;
       const corridors = this.track.corridorRanges || [];
       for (const cr of corridors) {
         if (after.t >= cr.tStart && after.t <= cr.tEnd) {
-          maxLateral = Math.min(maxLateral, cr.maxLateral);
-          inCorridorWall = true;
+          if (Math.abs(closest.lateral) <= cr.maxLateral + 1.8) {
+            // 도로 내부 주행 중 -> 가드레일 밖으로 못 나가게 안쪽 고정
+            maxLateral = Math.min(maxLateral, cr.maxLateral);
+            inCorridorWall = true;
+          } else if (Math.abs(after.lateral) < cr.maxLateral + 2.8) {
+            // 도로 바깥 모래 바닥에서 언덕 옹벽/가드레일을 뚫고 올라가는 편법 차단!
+            const pushed = Math.sign(after.lateral || closest.lateral || 1) * (cr.maxLateral + 2.85);
+            this.pos.x = after.pos.x + after.right.x * pushed;
+            this.pos.z = after.pos.z + after.right.z * pushed;
+            this.speed *= 0.68;
+            const proj = this.vel.x * after.tangent.x + this.vel.z * after.tangent.z;
+            this.vel.set(after.tangent.x * proj * 0.68, 0, after.tangent.z * proj * 0.68);
+          }
         }
       }
       if (Math.abs(after.lateral) > maxLateral) {
@@ -415,8 +519,9 @@
         this.vel.set(after.tangent.x * proj * wallBounce, 0, after.tangent.z * proj * wallBounce);
       }
 
-      // 고저차 & 점프 중력
-      const groundY = after.pos.y;
+      // 고저차 & 점프 중력 (도로 위일 때만 언덕 높이 적용, 바깥 모래 바닥에서는 항상 y=0 유지 -> 공중 부양 편법 원천 차단!)
+      const onMainRoadSurface = Math.abs(after.lateral) <= halfRoad + 1.25;
+      const groundY = onMainRoadSurface ? after.pos.y : 0.0;
       if (this.airborne || this.pos.y > groundY + 0.05) {
         this.vy -= 26 * dt;
         this.pos.y += this.vy * dt;
@@ -440,8 +545,11 @@
         this.statusText = '🍌 바나나 스핀!';
         this.statusType = 'warn';
       } else if (hitCritter) {
-        this.statusText = hitCritter === 'bear' ? '북극곰과 충돌! 크앙!' : '양과 충돌! 메에~!';
+        this.statusText = hitCritter === 'camel' ? '낙타와 충돌! 낙타~!' : (hitCritter === 'mummy' ? '미라와 충돌! 크아아!' : (hitCritter === 'bear' ? '북극곰과 충돌! 크앙!' : '양과 충돌! 메에~!'));
         this.statusType = 'warn';
+      } else if (inSandstorm) {
+        this.statusText = '🌪️ 모래 폭풍! (시야 흐림·조향 흔들림)';
+        this.statusType = 'danger';
       } else if (this.magnetTimer > 0) {
         this.statusText = '🧲 자석 부스트 추격!';
         this.statusType = 'boost';
@@ -467,7 +575,9 @@
         this.statusText = isDrifting ? '빙판 드리프트!' : '빙판 노면';
         this.statusType = 'ice';
       } else {
-        this.statusText = offRoad ? '코스 이탈 (감속)' : '정상 주행';
+        this.statusText = offRoad
+          ? (this.track.config.id === 'egypt_desert' ? '🏜️ 깊은 사막 모래 (강력 감속)' : '코스 이탈 (감속)')
+          : '정상 주행';
         this.statusType = offRoad ? 'warn' : 'normal';
       }
 
@@ -493,8 +603,17 @@
         ? (this.maxLaps + 10 - (this.finishTime || 999) * 0.001)
         : ((this.lap - 1) + normalizedT);
 
+      // 오르막·내리막 언덕 경사에 맞춘 자연스러운 피치 계산
+      const forwardDot = Math.sin(this.yaw) * after.tangent.x + Math.cos(this.yaw) * after.tangent.z;
+      const slopeY = after.tangent.y * (forwardDot >= 0 ? 1 : -1);
+      const slopePitch = this.airborne
+        ? Math.max(-0.42, Math.min(0.42, -this.vy * 0.022))
+        : -Math.asin(Math.max(-0.42, Math.min(0.42, slopeY)));
+
       this.kart.setVisualState(steerInput, this.boostTimer > 0, {
         wheelSpin: this.speed * dt * 0.8,
+        drifting: this.isDriftingNow,
+        slopePitch,
         shielded: this.shieldTimer > 0,
         frozen: this.freezeTimer > 0,
         shrunk: this.shrinkTimer > 0

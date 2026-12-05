@@ -89,11 +89,11 @@ class LobbyManager {
     if (allPlayers.length === 0) return;
 
     this.activeRooms.clear();
-    const assigned = roundNum === 2
-      ? MatchMaker.assignRound2ByRank(allPlayers)
-      : MatchMaker.assignRound1Random(allPlayers);
+    const assigned = roundNum === 3
+      ? MatchMaker.assignRound3ByRank(allPlayers)
+      : (roundNum === 2 ? MatchMaker.assignRound2ByRank(allPlayers) : MatchMaker.assignRound1Random(allPlayers));
 
-    this.phase = roundNum === 2 ? 'round2' : 'round1';
+    this.phase = roundNum === 3 ? 'round3' : (roundNum === 2 ? 'round2' : 'round1');
 
     assigned.forEach((info) => {
       const room = new RaceRoom(this.io, info, (roomId, summary) => {
@@ -134,13 +134,13 @@ class LobbyManager {
       }
     });
 
-    if (summary.round === 2 && summary.results.length > 0) {
+    if ((summary.round === 2 || summary.round === 3) && summary.results.length > 0) {
       const champ = summary.results[0];
       const existingIdx = this.ceremonyWinners.findIndex((w) => w.roomId === summary.roomId);
       const entry = {
         roomId: summary.roomId,
         leagueLabel: summary.label,
-        isGrandChampion: summary.roomId === 'r2_league_1',
+        isGrandChampion: summary.roomId === 'r2_league_1' || summary.roomId === 'r3_league_1',
         id: champ.id,
         nickname: champ.nickname,
         bodyId: champ.bodyId,
@@ -156,7 +156,7 @@ class LobbyManager {
     const allRoomsDone = Array.from(this.activeRooms.values()).every((r) => r.completed);
     if (allRoomsDone) {
       if (summary.round === 1) this.round1Completed = true;
-      if (summary.round === 2) this.round2Completed = true;
+      if (summary.round === 2 || summary.round === 3) this.round2Completed = true;
       setTimeout(() => this.returnAllToLobby(), 4000);
     }
     this.broadcastLobbyState();
@@ -169,7 +169,7 @@ class LobbyManager {
       if (!room.completed) room.forceFinishAll();
     });
     if (prevPhase === 'round1') this.round1Completed = true;
-    if (prevPhase === 'round2') this.round2Completed = true;
+    if (prevPhase === 'round2' || prevPhase === 'round3') this.round2Completed = true;
 
     this.phase = 'lobby';
     this.players.forEach((p) => {
@@ -204,7 +204,7 @@ class LobbyManager {
       if (!room.completed) room.forceFinishAll();
     });
     if (prevPhase === 'round1') this.round1Completed = true;
-    if (prevPhase === 'round2') this.round2Completed = true;
+    if (prevPhase === 'round2' || prevPhase === 'round3') this.round2Completed = true;
     this.broadcastLobbyState();
   }
 

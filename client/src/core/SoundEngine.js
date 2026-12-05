@@ -15,6 +15,13 @@
     659, 587, 587, 659, 587, 0,   784, 0
   ];
 
+  const MELODY_EGYPT = [
+    587, 622, 740, 784, 740, 622, 587, 0,
+    740, 784, 880, 932, 880, 784, 740, 0,
+    880, 784, 740, 622, 587, 622, 740, 587,
+    523, 587, 622, 587, 587, 0,   0,   0
+  ];
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
@@ -58,7 +65,7 @@
       this.bgmStep = 0;
       if (!this.bgmEnabled || this.muted) return;
 
-      const notes = theme === 'arctic_aurora' ? MELODY_ARCTIC : MELODY_MEADOW;
+      const notes = theme === 'arctic_aurora' ? MELODY_ARCTIC : (theme === 'egypt_desert' ? MELODY_EGYPT : MELODY_MEADOW);
       const tempoMs = theme === 'arctic_aurora' ? 210 : 185;
       this.bgmTimer = setInterval(() => {
         if (this.muted || !this.bgmEnabled) return;
@@ -109,6 +116,7 @@
     playLap()     { this.tone(523, 0.14, 'triangle', 0.14, 784); }
     playBeep(go = false) { this.tone(go ? 880 : 440, go ? 0.35 : 0.14, 'triangle', 0.13); }
     playSheep()   { this.tone(420, 0.16, 'sawtooth', 0.09, 540); setTimeout(() => this.tone(510, 0.18, 'sawtooth', 0.08, 360), 110); }
+    playMummy()   { this.tone(195, 0.24, 'sawtooth', 0.1, 130); setTimeout(() => this.tone(155, 0.26, 'sawtooth', 0.09, 105), 140); }
     playFanfare() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.tone(f, 0.26, 'triangle', 0.13), i * 120)); }
   }
 

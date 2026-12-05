@@ -191,6 +191,95 @@
       return tex;
     },
 
+    desertSand() {
+      const tex = makeCanvas(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#e8c170';
+        ctx.fillRect(0, 0, w, h);
+        // 부드러운 모래결 파문
+        ctx.strokeStyle = 'rgba(212, 163, 78, 0.45)';
+        ctx.lineWidth = 4;
+        for (let y = 10; y < h; y += 22) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(w * 0.33, y - 6, w * 0.66, y + 6, w, y);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 450; i++) {
+          ctx.fillStyle = i % 2 ? 'rgba(255,244,214,0.22)' : 'rgba(161,110,42,0.14)';
+          ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+        }
+      });
+      tex.repeat.set(28, 28);
+      return tex;
+    },
+
+    desertRoad() {
+      const tex = makeCanvas(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#cfa366';
+        ctx.fillRect(0, 0, w, h);
+        // 고대 사암 석판 타일 패턴
+        const rows = 8;
+        const rh = h / rows;
+        for (let r = 0; r < rows; r++) {
+          const off = (r % 2) * 32;
+          for (let x = -32; x < w + 32; x += 64) {
+            const tone = 196 + Math.floor(Math.random() * 22);
+            ctx.fillStyle = `rgb(${tone}, ${tone - 36}, ${tone - 86})`;
+            ctx.fillRect(x + off + 2, r * rh + 2, 60, rh - 4);
+            ctx.strokeStyle = 'rgba(120, 74, 28, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + off + 1, r * rh + 1, 62, rh - 2);
+          }
+        }
+        // 양쪽 황금·터콰이즈 이집트풍 연석
+        for (let y = 0; y < h; y += 32) {
+          ctx.fillStyle = (y / 32) % 2 === 0 ? '#d97706' : '#0d9488';
+          ctx.fillRect(0, y, 16, 32);
+          ctx.fillRect(w - 16, y, 16, 32);
+        }
+        // 4차선 가이드 라인
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.fillRect(w / 2 - 3, 0, 6, h);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        [w * 0.27, w * 0.73].forEach((lx) => {
+          ctx.fillRect(lx - 2, 20, 4, 84);
+          ctx.fillRect(lx - 2, 148, 4, 84);
+        });
+      });
+      tex.repeat.set(1, 56);
+      return tex;
+    },
+
+    sandstoneBrick() {
+      const tex = makeCanvas(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#d4a359';
+        ctx.fillRect(0, 0, w, h);
+        const rows = 8;
+        const rh = h / rows;
+        for (let r = 0; r < rows; r++) {
+          const off = (r % 2) * 32;
+          for (let x = -32; x < w + 32; x += 64) {
+            const v = 200 + Math.floor(Math.random() * 24);
+            ctx.fillStyle = `rgb(${v}, ${v - 42}, ${v - 98})`;
+            ctx.fillRect(x + off + 2, r * rh + 2, 60, rh - 4);
+            ctx.strokeStyle = 'rgba(110, 68, 24, 0.42)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + off + 1, r * rh + 1, 62, rh - 2);
+          }
+        }
+        // 상형문자 느낌의 장식 띠
+        ctx.fillStyle = 'rgba(120, 68, 20, 0.32)';
+        for (let x = 12; x < w; x += 28) {
+          ctx.fillRect(x, 120, 14, 4);
+          ctx.beginPath();
+          ctx.arc(x + 7, 136, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      tex.repeat.set(3, 3);
+      return tex;
+    },
+
     iceBrick() {
       const tex = makeCanvas(256, 256, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, 0, h);
