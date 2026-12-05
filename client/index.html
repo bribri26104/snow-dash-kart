@@ -300,6 +300,72 @@
       #minimap { width: 105px; height: 105px; }
       .live-board { display: none; }
     }
+
+    #ceremonyFireworks {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .ceremony-card {
+      position: relative;
+      z-index: 2;
+      border: 2px solid rgba(250, 204, 21, 0.72) !important;
+      box-shadow: 0 0 42px rgba(250, 204, 21, 0.35), 0 0 80px rgba(245, 158, 11, 0.22) !important;
+      animation: ceremonyGlow 2.4s ease-in-out infinite alternate;
+    }
+    @keyframes ceremonyGlow {
+      from { box-shadow: 0 0 32px rgba(250, 204, 21, 0.32), 0 0 65px rgba(245, 158, 11, 0.18); }
+      to   { box-shadow: 0 0 54px rgba(253, 224, 71, 0.62), 0 0 110px rgba(249, 115, 22, 0.38); }
+    }
+    .grand-box {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(245,158,11,0.16), rgba(234,179,8,0.32)) !important;
+      border: 2px solid rgba(253, 224, 71, 0.85) !important;
+    }
+    .grand-box::after, .trophy-card::after {
+      content: '';
+      position: absolute;
+      inset: -20%;
+      background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.36) 50%, transparent 65%);
+      transform: translateX(-120%);
+      animation: goldShimmer 2.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .trophy-card {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(253, 224, 71, 0.48) !important;
+      transition: transform 0.25s ease;
+    }
+    .trophy-card:hover { transform: translateY(-4px) scale(1.03); }
+    .grand-crown {
+      animation: crownFloat 1.6s ease-in-out infinite alternate;
+      text-shadow: 0 0 22px rgba(253, 224, 71, 0.9);
+    }
+    @keyframes goldShimmer {
+      0%   { transform: translateX(-130%); }
+      55%  { transform: translateX(130%); }
+      100% { transform: translateX(130%); }
+    }
+    @keyframes crownFloat {
+      from { transform: translateY(0) scale(1.0); }
+      to   { transform: translateY(-6px) scale(1.08); }
+    }
+    .promo-pill {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      margin-left: 4px;
+    }
+    .promo-up { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.65); }
+    .promo-down { background: rgba(244, 63, 94, 0.22); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.65); }
+    .promo-stay { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
   </style>
 </head>
 <body>
@@ -405,7 +471,7 @@
         <div id="adminControls" class="admin-actions hidden">
           <button id="btnAdminRound1" class="active">🎲 1라운드 시작 (랜덤 조 · 초원 성채)</button>
           <button id="btnAdminRound2" disabled>🏆 2라운드 (등수별 · 북극 오로라)</button>
-          <button id="btnAdminRound3" class="gold-btn">🏜️ 3라운드 이집트 (사막 서킷)</button>
+          <button id="btnAdminRound3" disabled>🏜️ 3라운드 최종 결승 (승강전 · 사막)</button>
           <button id="btnAdminForceLobby" class="danger-btn hidden">⏹️ 진행 경기 강제 종료</button>
           <button id="btnLobbyCeremony" class="gold-btn hidden">🏆 우승자 시상식 보기</button>
           <button id="btnAdminReset">초기화</button>
@@ -504,9 +570,10 @@
 
   <!-- 5. 2라운드 팀별 우승자 트로피 시상식 화면 -->
   <div id="ceremonyScreen" class="hidden">
+    <canvas id="ceremonyFireworks"></canvas>
     <div class="panel ceremony-card">
-      <h2>🏆 스노우 대시 그랑프리 트로피 시상식</h2>
-      <p class="ceremony-sub">2라운드 등수별 리그에서 1등을 차지한 팀별 우승자들을 축하합니다!</p>
+      <h2>✨🏆 스노우 대시 그랑프리 최종 시상식 🏆✨</h2>
+      <p class="ceremony-sub">1~3라운드 승강전을 거쳐 최종 3라운드 이집트 사막 리그에서 우승한 챔피언들을 축하합니다!</p>
       <div id="grandChampionBox" class="grand-box"></div>
       <div id="leagueWinnersGrid" class="trophy-grid"></div>
       <div class="results-actions" style="justify-content:center;">

@@ -319,16 +319,25 @@
 
       latestCeremonyWinners = state.ceremonyWinners || [];
       const cerBtn = document.getElementById('btnLobbyCeremony');
-      if (cerBtn) cerBtn.classList.toggle('hidden', !state.round2Completed || latestCeremonyWinners.length === 0);
+      if (cerBtn) cerBtn.classList.toggle('hidden', !state.round3Completed || latestCeremonyWinners.length === 0);
 
       const forceLobbyBtn = document.getElementById('btnAdminForceLobby');
       if (forceLobbyBtn) forceLobbyBtn.classList.toggle('hidden', state.phase === 'lobby');
 
       const hasAnyR1Rank = state.players.some((p) => p.round1Rank);
+      const hasAnyR2Rank = state.players.some((p) => p.round2Rank);
       const canStartR2 = (state.round1Completed || hasAnyR1Rank) && state.phase === 'lobby';
+      const canStartR3 = (state.round2Completed || hasAnyR2Rank) && state.phase === 'lobby';
+
       const r2Btn = document.getElementById('btnAdminRound2');
       r2Btn.disabled = !canStartR2;
       r2Btn.classList.toggle('active', canStartR2);
+
+      const r3Btn = document.getElementById('btnAdminRound3');
+      if (r3Btn) {
+        r3Btn.disabled = !canStartR3;
+        r3Btn.classList.toggle('gold-btn', canStartR3);
+      }
 
       const backGarageBtn = document.getElementById('btnBackToGarage');
       if (backGarageBtn) backGarageBtn.classList.toggle('hidden', net.isAdminObserver);
@@ -338,7 +347,7 @@
       if (monitorEl) {
         if (state.phase !== 'lobby' && state.rooms && state.rooms.length > 0) {
           monitorEl.classList.remove('hidden');
-          monitorEl.innerHTML = `<div class="mon-title">📡 ${state.phase === 'round2' ? '2라운드 결승' : '1라운드 예선'} 실시간 경기 현황</div>` +
+          monitorEl.innerHTML = `<div class="mon-title">📡 ${state.phase === 'round3' ? '3라운드 최종 결승' : (state.phase === 'round2' ? '2라운드 승강전' : '1라운드 예선')} 실시간 경기 현황</div>` +
             `<div class="mon-grid">` +
             state.rooms.map((rm) => {
               const list = rm.results || rm.players || [];
@@ -354,9 +363,13 @@
 
       document.getElementById('lobbyPhaseHint').textContent = state.phase !== 'lobby'
         ? '🏎️ 현재 경기가 진행 중입니다! 오래 걸리는 학생이 있으면 [진행 경기 강제 종료]로 현재 시점 기록을 확정하세요.'
-        : (canStartR2
-          ? '✅ 1라운드 완료! 이제 1등끼리, 2등끼리 모여 2라운드 북극 오로라 결승을 시작할 수 있습니다.'
-          : '모든 학생이 입장하면 교사(관리자)가 1라운드 시작 버튼을 눌러 랜덤 조 편성으로 경기를 시작합니다.');
+        : (state.round3Completed
+          ? '🏆 3라운드 최종 결승 완료! [시상식 열기] 버튼으로 폭죽과 함께 화려한 트로피 시상식을 열어 보세요!'
+          : (canStartR3
+            ? '🔥 2라운드 승강전 완료! 각 팀 1등 승격·꼴찌 강등 배정이 끝났습니다. 이제 3라운드 이집트 사막 최종 결승을 시작하세요!'
+            : (canStartR2
+              ? '✅ 1라운드 완료! 이제 1등끼리, 2등끼리 모여 2라운드 북극 오로라 리그를 시작할 수 있습니다.'
+              : '모든 학생이 입장하면 교사(관리자)가 1라운드 시작 버튼을 눌러 랜덤 조 편성으로 경기를 시작합니다.')));
 
       const grid = document.getElementById('lobbyGrid');
       grid.innerHTML = '';
@@ -368,7 +381,11 @@
         const rankBadge = p.round1Rank
           ? `<span class="rank-pill r${p.round1Rank}">1R ${p.round1Rank}등</span>`
           : `<span class="ready-pill">준비완료</span>`;
-        const r2Badge = p.round2Rank ? `<span class="rank-pill final">2R ${p.round2Rank}등</span>` : '';
+        let promoBadge = '';
+        if (p.round3Tier && p.promoStatus === 'up') promoBadge = `<span class="promo-pill promo-up">🔺 ${p.round3Tier}리그 승격</span>`;
+        else if (p.round3Tier && p.promoStatus === 'down') promoBadge = `<span class="promo-pill promo-down">🔻 ${p.round3Tier}리그 강등</span>`;
+        else if (p.round3Tier && p.round2Rank) promoBadge = `<span class="promo-pill promo-stay">${p.round3Tier}리그 유지</span>`;
+        const r2Badge = (p.round2Rank ? `<span class="rank-pill final">2R ${p.round2Rank}등</span>` : '') + promoBadge + (p.round3Rank ? `<span class="rank-pill r${p.round3Rank}">3R ${p.round3Rank}등</span>` : '');
         const kickBtn = (net.isAdmin && p.id !== net.myId)
           ? `<button class="kick-btn" data-id="${p.id}" title="퇴장">×</button>`
           : '';
@@ -404,7 +421,7 @@
       document.getElementById('lobbyScreen').classList.add('hidden');
       document.getElementById('raceHUD').classList.add('hidden');
       document.getElementById('resultsScreen').classList.add('hidden');
-      document.getElementById('ceremonyScreen').classList.add('hidden');
+      document.getElementById('ceremonyScreen').classList.add('hidden'); stopCeremonyFireworks();
       document.getElementById('countdownOverlay').classList.add('hidden');
       document.getElementById('blizzardOverlay').classList.add('hidden');
       document.getElementById('boostLinesOverlay').classList.add('hidden');
@@ -616,7 +633,7 @@
       if (currentRoomMeta) {
         if (!wasForced) net.sendFinish(playerController ? playerController.finishTime : 0);
         net.reportSimRoomResults(currentRoomMeta.round, currentRoomMeta.roomId, resultsPayload);
-        if (!net.isOnline && currentRoomMeta.round === 2) {
+        if (!net.isOnline && currentRoomMeta.round === 3) {
           latestCeremonyWinners = net.simCeremonyWinners || [];
         }
       }
@@ -644,13 +661,124 @@
         tbody.appendChild(tr);
       });
 
-      const isRound2 = currentRoomMeta && (currentRoomMeta.round === 2 || currentRoomMeta.round === 3);
-      document.getElementById('resultsSub').textContent = isRound2
-        ? '모든 리그의 2라운드 결승이 마무리되었습니다! 팀별 우승자 트로피 시상식으로 이동하세요.'
-        : '전원 대기실로 돌아가면 1등끼리, 2등끼리 모여 2라운드 북극 오로라 결승을 진행합니다!';
+      const rNum = currentRoomMeta ? currentRoomMeta.round : 1;
+      const isFinalRound = rNum === 3;
+      document.getElementById('resultsSub').textContent = isFinalRound
+        ? '🏆 모든 리그의 3라운드 최종 결승이 완료되었습니다! 화려한 트로피 시상식으로 이동하세요!'
+        : (rNum === 2
+          ? '🔥 2라운드 완료! 대기실로 돌아가면 각 팀 1등 승격 · 꼴찌 강등 배정 후 3라운드 최종 결승을 시작합니다!'
+          : '전원 대기실로 돌아가면 1등끼리, 2등끼리 모여 2라운드 북극 오로라 리그를 진행합니다!');
 
-      document.getElementById('btnOpenCeremony').classList.toggle('hidden', !isRound2);
+      document.getElementById('btnOpenCeremony').classList.toggle('hidden', !isFinalRound);
       document.getElementById('resultsScreen').classList.remove('hidden');
+    }
+
+
+    let fireworksRaf = null;
+    function stopCeremonyFireworks() {
+      if (fireworksRaf) {
+        cancelAnimationFrame(fireworksRaf);
+        fireworksRaf = null;
+      }
+    }
+    function startCeremonyFireworks() {
+      stopCeremonyFireworks();
+      const canvas = document.getElementById('ceremonyFireworks');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const resize = () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      };
+      resize();
+
+      const palette = ['#fde047', '#f97316', '#ec4899', '#38bdf8', '#34d399', '#c084fc', '#ffffff'];
+      const sparks = [];
+      const confetti = Array.from({ length: 75 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        w: 6 + Math.random() * 7,
+        h: 4 + Math.random() * 5,
+        vy: 1.2 + Math.random() * 2.2,
+        vx: (Math.random() - 0.5) * 1.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.14,
+        col: palette[Math.floor(Math.random() * palette.length)]
+      }));
+
+      function spawnBurst() {
+        const bx = canvas.width * (0.14 + Math.random() * 0.72);
+        const by = canvas.height * (0.12 + Math.random() * 0.44);
+        const col1 = palette[Math.floor(Math.random() * palette.length)];
+        const col2 = palette[Math.floor(Math.random() * palette.length)];
+        const count = 42;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+          const spd = 2.2 + Math.random() * 5.4;
+          sparks.push({
+            x: bx, y: by,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 1.0,
+            decay: 0.012 + Math.random() * 0.014,
+            size: 2.2 + Math.random() * 2.8,
+            col: i % 2 === 0 ? col1 : col2
+          });
+        }
+      }
+
+      spawnBurst();
+      setTimeout(spawnBurst, 320);
+      let frame = 0;
+
+      function tick() {
+        if (document.getElementById('ceremonyScreen').classList.contains('hidden')) {
+          stopCeremonyFireworks();
+          return;
+        }
+        ctx.fillStyle = 'rgba(11, 16, 27, 0.22)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        frame++;
+        if (frame % 38 === 0) spawnBurst();
+
+        // 반짝이는 폭죽 불꽃 파티클
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.x += s.vx;
+          s.y += s.vy;
+          s.vy += 0.065;
+          s.vx *= 0.985;
+          s.life -= s.decay;
+          if (s.life <= 0) { sparks.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = s.life;
+          ctx.fillStyle = s.col;
+          ctx.shadowColor = s.col;
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 흩날리는 황금·컬러 꽃가루(콘페티)
+        confetti.forEach((c) => {
+          c.x += c.vx + Math.sin(frame * 0.04 + c.rot) * 0.6;
+          c.y += c.vy;
+          c.rot += c.vrot;
+          if (c.y > canvas.height + 20) { c.y = -15; c.x = Math.random() * canvas.width; }
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.fillStyle = c.col;
+          ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+          ctx.restore();
+        });
+
+        fireworksRaf = requestAnimationFrame(tick);
+      }
+      fireworksRaf = requestAnimationFrame(tick);
     }
 
     function showCeremonyScreen() {
@@ -692,6 +820,7 @@
       soundFx.stopBgm();
       soundFx.playFanfare();
       document.getElementById('ceremonyScreen').classList.remove('hidden');
+      startCeremonyFireworks();
     }
 
     // === 버튼 이벤트 ===
